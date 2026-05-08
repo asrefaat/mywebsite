@@ -1,0 +1,67 @@
+// name=App.js
+import React, { useState } from "react";
+import * as pdfjsLib from "pdfjs-dist/webpack";
+
+function detectLanguage(text) {
+  // Very basic Bengali/English detector
+  const banglaRegex = /[\u0980-\u09FF]/; // Bangla Unicode range
+  return banglaRegex.test(text) ? "bn-BD" : "en-US";
+}
+
+export default function App() {
+  const [pdfText, setPdfText] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  // Simple client-side text extraction using pdf.js
+  async function handlePdfUpload(e) {
+    setLoading(true);
+    const file = e.target.files[0];
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    let text = "";
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      text += content.items.map(item => item.str).join(" ") + " ";
+    }
+    setPdfText(text);
+    setLoading(false);
+  }
+
+  // Basic browser TTS with Bengali support (voice availability varies)
+  function readText() {
+    const synth = window.speechSynthesis;
+    synth.cancel(); // Stop previous
+    const lang = detectLanguage(pdfText);
+    const utter = new window.SpeechSynthesisUtterance(pdfText);
+    utter.lang = lang;
+    utter.rate = 1;
+    utter.pitch = 1;
+    // Try to pick a Bangla voice if available
+    if (lang === "bn-BD") {
+      const voices = synth.getVoices();
+      utter.voice = voices.find(
+        v => v.lang.startsWith("bn") || v.lang.startsWith("bn-BD")
+      );
+    }
+    synth.speak(utter);
+  }
+
+  return (
+    <div style={{ padding: 30 }}>
+      <h2>বই পড়ে শোনানোর ওয়েবসাইট (ডেমো)</h2>
+      <input type="file" accept="application/pdf" onChange={handlePdfUpload} />
+      {loading && <p>PDF থেকে টেক্সট পড়া হচ্ছে...</p>}
+      {pdfText && (
+        <div>
+          <button onClick={readText}>শুরু করুন (পড়ে শোনান)</button>
+          <button onClick={() => window.speechSynthesis.cancel()}>স্টপ</button>
+          <details>
+            <summary>এক্সট্র্যাক্টেড টেক্সট (দেখুন)</summary>
+            <pre style={{ whiteSpace: "pre-wrap" }}>{pdfText}</pre>
+          </details>
+        </div>
+      )}
+    </div>
+  );
+}
